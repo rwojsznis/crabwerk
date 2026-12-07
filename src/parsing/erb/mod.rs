@@ -4,9 +4,10 @@ pub mod packwerk;
 use std::path::Path;
 
 use crate::file_utils::convert_erb_to_ruby_without_sourcemaps;
-use crate::{Configuration, ProcessedFile, parsing::Range};
-
-type RubyParser = fn(String, &Path, &Configuration) -> ProcessedFile;
+use crate::{
+    Configuration, ProcessedFile,
+    parsing::{Range, RubyParser},
+};
 
 /// The two ERB parsers differ only in the Ruby parser that reads the converted
 /// contents, so both hand that parser to this function. Keeping one body means

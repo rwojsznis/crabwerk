@@ -67,6 +67,7 @@ Five violation types exist, in [`src/checker/pack_checker.rs`](src/checker/pack_
 | `src/parsing/ruby/inflector/` | camelize and classify, ported from `ActiveSupport::Inflector` |
 | `src/parsing/ruby/rails_utils.rs` | `has_many :companies` → a reference to `Company` |
 | `src/parsing/erb/` | ERB tags → Ruby, then the same two Ruby parsers |
+| `src/parsing/slim/` | Slim → Ruby that keeps every template line, then the same two Ruby parsers |
 | `src/constant_resolver.rs` | the `ConstantResolver` trait and `ConstantDefinition` |
 | `src/reference_extractor.rs` | parse every file, resolve every reference; the input to the checkers |
 | `src/checker.rs` | `check_all`, `validate_all`, `update`; the `Violation` type and the two traits |
@@ -215,9 +216,19 @@ narrowing the scope quietly.
   parity, and it is why `-e`/`experimental_parser: true` exists. The two
   parsers give different answers by design; do not "fix" one to match the
   other.
-- **Only Ruby and ERB are parsed.** `get_file_type` in `src/file_utils.rs`
-  accepts `.rb`, `.rake`, `.builder`, `.gemspec`, `.ru`, `Gemfile`, `Rakefile`
-  and `.erb`. Everything else is skipped, silently.
+- **Only Ruby, ERB and Slim are parsed.** `get_file_type` in
+  `src/file_utils.rs` accepts `.rb`, `.rake`, `.builder`, `.gemspec`, `.ru`,
+  `Gemfile`, `Rakefile`, `.erb` and `.slim`. Everything else is skipped,
+  silently.
+- **Slim is a written difference from packwerk, and it is opt-in.** The gem
+  reads no Slim, so `default_include` has no Slim glob: a project adds
+  `**/*.slim` to `include`, and without it the output is packwerk's. The
+  reference for Slim is the slim gem, not packwerk: `src/parsing/slim/` ports
+  `Slim::Parser` and the `DoInserter`, `EndInserter` and `Controls` filters, so
+  compare a change with the Ruby that `Slim::Engine` compiles. The generated
+  Ruby is wrapped in a method, because Rails compiles a template into one and a
+  layout may `yield`. To check every template of an application, run
+  `CRABWERK_SLIM_CORPUS=/path/to/app cargo test -- --ignored`.
 - `enforce_folder_visibility` is deprecated in favour of
   `enforce_folder_privacy`. Both names are still accepted, and
   `Pack::enforce_folder_privacy()` resolves the fallback — do not read the raw
