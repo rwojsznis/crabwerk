@@ -18,6 +18,8 @@ static ERB_TAG: LazyLock<Regex> =
 pub enum SupportedFileType {
     Ruby,
     Erb,
+    /// Not in packwerk: read only when a project's `include` matches it.
+    Slim,
 }
 
 pub fn get_file_type(path: &Path) -> Option<SupportedFileType> {
@@ -31,11 +33,14 @@ pub fn get_file_type(path: &Path) -> Option<SupportedFileType> {
         || ruby_special_files.iter().any(|file| path.ends_with(file));
 
     let is_erb_file = path.extension().is_some_and(|ext| ext == "erb");
+    let is_slim_file = path.extension().is_some_and(|ext| ext == "slim");
 
     if is_ruby_file {
         Some(SupportedFileType::Ruby)
     } else if is_erb_file {
         Some(SupportedFileType::Erb)
+    } else if is_slim_file {
+        Some(SupportedFileType::Slim)
     } else {
         None
     }

@@ -31,6 +31,24 @@ Because _I could_ (thanks LLMs). If `packs` or `packwerk` works for you - there 
 4. Run `crabwerk update` if you have `package_todo.yml` files to refresh their YAML syntax
 5. Remove `packs`/`packwerk` leftovers if you're happy with the results
 
+## Supported files
+
+`crabwerk` parses the files that `include` in `crabwerk.yml` matches, if they are Ruby (`.rb`, `.rake`, `.builder`, `.gemspec`, `.ru`, `Gemfile`, `Rakefile`), ERB (`.erb`) or Slim (`.slim`). It skips all other files.
+
+### Slim templates
+
+Slim is an extension: packwerk does not read Slim templates. For this reason, the default `include` has no Slim glob, and `crabwerk` gives the same result as packwerk. To check your templates, add the glob:
+
+```yaml
+include:
+- "**/*.{rb,rake,erb}"
+- "**/*.slim"
+```
+
+`crabwerk` does not use the slim gem, because a Ruby runtime and Bundler do not belong in a static binary that runs in git hooks. It reads the templates with a Rust port of the gem's parser (slim 5.2), with the gem's default options. Custom shortcuts or attribute delimiters from `Slim::Engine.set_options` are not read.
+
+A template defines no constants, the same as an ERB template. A violation in a Slim template shows its line and column; a violation in an ERB template shows neither.
+
 ## Commands
 
 ```

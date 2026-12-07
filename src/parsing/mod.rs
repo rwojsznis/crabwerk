@@ -9,6 +9,11 @@ pub use ruby::packwerk::parser::process_from_path as process_from_ruby_path;
 mod erb;
 pub use erb::experimental::parser::process_from_path as process_from_erb_path_experimental;
 pub use erb::packwerk::parser::process_from_path as process_from_erb_path;
+mod slim;
+
+/// A template is converted to Ruby and then read by one of the two Ruby
+/// parsers, so the template modules take the parser as an argument.
+type RubyParser = fn(String, &Path, &Configuration) -> ProcessedFile;
 
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde::{Deserialize, Serialize};
@@ -66,6 +71,15 @@ fn process_file_inner(
                 } else {
                     process_from_erb_path(path, configuration)
                 }
+            }
+            SupportedFileType::Slim => {
+                let parse_ruby: RubyParser =
+                    if configuration.experimental_parser {
+                        ruby::experimental::parser::process_from_contents
+                    } else {
+                        ruby::packwerk::parser::process_from_contents
+                    };
+                slim::process_from_path(path, configuration, parse_ruby)
             }
         },
     )
@@ -133,5 +147,14 @@ mod tests {
     #[test]
     fn identifies_erb_files() {
         assert_is_erb("foo.erb");
+    }
+
+    #[test]
+    fn identifies_slim_files() {
+        assert_eq!(
+            SupportedFileType::Slim,
+            get_file_type(Path::new("foo.html.slim"))
+                .expect("Should be supported")
+        )
     }
 }

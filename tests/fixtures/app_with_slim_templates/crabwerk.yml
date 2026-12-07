@@ -1,0 +1,5 @@
+# Slim is not in the default `include`: a project that wants its templates
+# checked adds the glob.
+include:
+- "**/*.{rb,rake,erb}"
+- "**/*.slim"

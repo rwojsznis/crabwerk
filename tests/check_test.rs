@@ -643,3 +643,64 @@ fn test_check_with_inflected_association() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
+
+const SLIM_FIXTURE: &str = "tests/fixtures/app_with_slim_templates";
+
+fn check_slim_fixture(extra_args: &[&str]) -> String {
+    let output = Command::new(cargo_bin!("crabwerk"))
+        .arg("--project-root")
+        .arg(SLIM_FIXTURE)
+        .args(extra_args)
+        .arg("check")
+        .assert()
+        .failure()
+        .get_output()
+        .stdout
+        .clone();
+
+    output_text(output)
+}
+
+#[test]
+fn test_check_reports_violations_in_slim_templates() {
+    let output_text = check_slim_fixture(&[]);
+
+    assert!(
+        output_text.contains("2 violation(s) detected:"),
+        "got {}",
+        output_text
+    );
+    // Unlike ERB, a Slim template keeps the line and the column of each
+    // reference.
+    assert!(output_text.contains("packs/foo/app/views/foo/show.html.slim:2:5\nDependency violation: `::Baz` belongs to `packs/baz`, but `packs/foo/package.yml` does not specify a dependency on `packs/baz`."), "got {}", output_text);
+    assert!(output_text.contains("packs/foo/app/views/foo/show.html.slim:3:6\nPrivacy violation: `::Bar::Secret` is private to `packs/bar`, but referenced from `packs/foo`"), "got {}", output_text);
+}
+
+#[test]
+fn test_check_reports_violations_in_slim_templates_with_the_experimental_parser()
+ {
+    let output_text = check_slim_fixture(&["--experimental-parser"]);
+
+    assert!(
+        output_text.contains("2 violation(s) detected:"),
+        "got {}",
+        output_text
+    );
+    assert!(output_text.contains("packs/foo/app/views/foo/show.html.slim:2:5\nDependency violation: `::Baz`"), "got {}", output_text);
+    assert!(output_text.contains("packs/foo/app/views/foo/show.html.slim:3:6\nPrivacy violation: `::Bar::Secret`"), "got {}", output_text);
+}
+
+#[test]
+fn test_check_skips_slim_templates_without_a_slim_include() {
+    // Slim is an extension of packwerk, so a project that does not ask for
+    // its templates gets packwerk's result.
+    Command::new(cargo_bin!("crabwerk"))
+        .arg("--project-root")
+        .arg(SLIM_FIXTURE)
+        .arg("--config")
+        .arg("crabwerk_without_slim.yml")
+        .arg("check")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No violations detected!"));
+}
