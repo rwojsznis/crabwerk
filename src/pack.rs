@@ -389,6 +389,55 @@ where
     value.serialize(serializer)
 }
 
+/// An `ignores` entry, `None` when YAML reads it as null.
+///
+/// `Option<String>` cannot express this: serde-saphyr hands a tagged scalar to
+/// `visit_some` whatever its value, so the empty scalar behind a bare `!`
+/// fails as "null into string" before `deserialize_globs` can explain it.
+/// `deserialize_any` reports it as unit instead.
+struct GlobEntry(Option<String>);
+
+impl<'de> Deserialize<'de> for GlobEntry {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct GlobEntryVisitor;
+
+        impl serde::de::Visitor<'_> for GlobEntryVisitor {
+            type Value = GlobEntry;
+
+            fn expecting(
+                &self,
+                f: &mut std::fmt::Formatter,
+            ) -> std::fmt::Result {
+                f.write_str(
+                    "a glob. If YAML reads the entry as a number or a \
+                     boolean, put quotation marks around it",
+                )
+            }
+
+            fn visit_str<E>(self, glob: &str) -> Result<GlobEntry, E> {
+                Ok(GlobEntry(Some(glob.to_string())))
+            }
+
+            fn visit_string<E>(self, glob: String) -> Result<GlobEntry, E> {
+                Ok(GlobEntry(Some(glob)))
+            }
+
+            fn visit_unit<E>(self) -> Result<GlobEntry, E> {
+                Ok(GlobEntry(None))
+            }
+
+            fn visit_none<E>(self) -> Result<GlobEntry, E> {
+                Ok(GlobEntry(None))
+            }
+        }
+
+        deserializer.deserialize_any(GlobEntryVisitor)
+    }
+}
+
 /// Rejects bare `!` globs with a useful error. YAML reads them as null tags,
 /// which would otherwise cause a misleading error or silently broaden
 /// enforcement.
@@ -398,7 +447,11 @@ fn deserialize_globs<'de, D>(
 where
     D: Deserializer<'de>,
 {
-    let globs = Vec::<Option<String>>::deserialize(deserializer)?;
+    let globs: Vec<Option<String>> =
+        Vec::<GlobEntry>::deserialize(deserializer)?
+            .into_iter()
+            .map(|GlobEntry(glob)| glob)
+            .collect();
 
     if globs
         .iter()
@@ -1000,6 +1053,48 @@ enforcement_globs_ignore:
         assert!(
             error.to_string().contains("`ignores` entry is empty"),
             "{error}"
+        );
+    }
+
+    // Psych reads `012` as 10 and `yes` as true, and packwerk cannot match
+    // a path against either, so such an entry is an error, not a glob.
+    #[test]
+    fn test_serde_rejects_an_ignores_entry_that_is_not_a_string() {
+        for entry in ["012", "yes", "1.50"] {
+            let pack_yml = format!(
+                "enforcement_globs_ignore:\n  - enforcements:\n      - \
+                 privacy\n    ignores:\n      - {entry}\n"
+            );
+
+            let error = crate::yaml::from_str::<Pack>(&pack_yml).unwrap_err();
+            assert!(
+                error.to_string().contains("put quotation marks around it"),
+                "{entry}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_serde_keeps_quoted_ignores_entries_verbatim() {
+        let pack_yml = r#"
+enforcement_globs_ignore:
+  - enforcements:
+      - privacy
+    ignores:
+      - "012"
+      - "!packs/foo/**/*"
+      - packs/bar/**/*
+"#
+        .trim_start();
+
+        let pack = crate::yaml::from_str::<Pack>(pack_yml).unwrap();
+        assert_eq!(
+            pack.ignores_for_enforcement("privacy"),
+            Some(&HashSet::from([
+                "012".to_string(),
+                "!packs/foo/**/*".to_string(),
+                "packs/bar/**/*".to_string(),
+            ]))
         );
     }
 
