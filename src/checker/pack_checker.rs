@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use crate::{
     Configuration,
     pack::{CheckerSetting, Pack},
@@ -27,10 +29,10 @@ pub enum ViolationType {
     Visibility,
 }
 
-impl TryFrom<&str> for ViolationType {
-    type Error = anyhow::Error;
+impl FromStr for ViolationType {
+    type Err = anyhow::Error;
 
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "dependency" => Ok(Self::Dependency),
             "folder_privacy" => Ok(Self::FolderPrivacy),
@@ -65,7 +67,7 @@ impl<'a> PackChecker<'a> {
             configuration,
             referencing_pack: reference.referencing_pack(pack_set)?,
             defining_pack: reference.defining_pack(pack_set)?,
-            violation_type: ViolationType::try_from(violation_type)?,
+            violation_type: violation_type.parse()?,
             reference,
         })
     }
